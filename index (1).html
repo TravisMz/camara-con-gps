@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Cámara con rótulo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--acc:#ffd400;--ink:#f2f2f0;--mute:#a3a3a8;--panel:#19191b;--line:#2c2c30}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 system-ui,-apple-system,Roboto,sans-serif;overflow:hidden}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input{font:inherit;color:inherit}
+.cond{font-family:"Roboto Condensed",system-ui,sans-serif}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.proj{flex:1;min-height:44px;text-align:start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:6px 12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.gps{font-size:13px;color:var(--mute);white-space:nowrap}.gps.ok{color:#8fe3a5}
+.stage{flex:1;position:relative;display:grid;place-items:center;overflow:hidden}
+.frame{position:relative;width:100%;aspect-ratio:3/4;background:#111}
+.frame video,.frame canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.msg{position:absolute;left:16px;right:16px;top:16px;text-align:center;font-size:14px;background:rgba(0,0,0,.6);border-radius:10px;padding:8px;display:none}
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 20px 18px}
+.shutter{width:78px;height:78px;border-radius:50%;border:4px solid var(--ink);background:transparent;display:grid;place-items:center;padding:0;cursor:pointer}
+.shutter i{width:60px;height:60px;border-radius:50%;background:var(--ink);transition:transform .12s}
+.shutter:active i{transform:scale(.86)}
+.side{justify-self:start;min-height:48px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-weight:600;display:inline-flex;align-items:center;cursor:pointer}
+.thumb{justify-self:end;width:52px;height:52px;border-radius:12px;border:2px solid var(--ink);background:#222 center/cover;cursor:pointer;padding:0}
+.thumb:empty{visibility:hidden}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;gap:14px;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px);z-index:5}
+.sheet.on{display:flex}
+.sheet h2{margin:0;font-size:24px;line-height:1.1}
+.sheet img{flex:1;min-height:0;width:100%;object-fit:contain;border-radius:12px}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+.btn{flex:1 1 auto;min-height:50px;padding:0 18px;border-radius:14px;border:1px solid var(--line);background:var(--panel);font-weight:600;cursor:pointer;font-size:17px}
+.btn.y{background:var(--acc);color:#111;border-color:var(--acc)}
+.field{width:100%;min-height:54px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:#111113;font-size:18px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:42px;padding:6px 14px;border-radius:999px;border:1px dashed var(--line);background:transparent;cursor:pointer;font-size:15px}
+.hint{color:var(--mute);font-size:14px;margin:0}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="top">
+  <button class="proj cond" id="proj" aria-label="Cambiar proyecto">Proyecto</button>
+  <span class="gps" id="gps">Sin GPS</span>
+</div>
+<div class="stage" id="stage">
+  <div class="frame" id="frame">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="ov"></canvas>
+    <div class="flash" id="flash"></div>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+<div class="bar">
+  <label class="side cond" for="file">Galería</label>
+  <button class="shutter" id="shoot" aria-label="Tomar foto"><i></i></button>
+  <button class="thumb" id="thumb" aria-label="Ver última foto"></button>
+</div>
+<input type="file" id="file" accept="image/*" hidden>
+
+<section class="sheet" id="start" role="dialog" aria-labelledby="h-start">
+  <h2 class="cond" id="h-start">¿Qué proyecto es?</h2>
+  <p class="hint">La hora, la fecha, la dirección, las coordenadas y el mapa satelital se ponen solos.</p>
+  <form id="startForm" style="display:grid;gap:14px">
+    <input class="field" id="pname" placeholder="Ej. Canales de riego – Sector Norte" autocomplete="off" enterkeyhint="go">
+    <div class="chips" id="recent"></div>
+    <button class="btn y cond" type="submit">Empezar</button>
+  </form>
+</section>
+
+<section class="sheet" id="review" role="dialog" aria-label="Foto tomada">
+  <img id="rimg" alt="Foto con rótulo">
+  <div class="btns">
+    <button class="btn y cond" id="rsave">Guardar</button>
+    <button class="btn cond" id="rshare" hidden>Compartir</button>
+    <button class="btn cond" id="rclose">Otra foto</button>
+  </div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id), video=$('video'), ov=$('ov'), ox=ov.getContext('2d');
+let S={project:'',recent:[]};
+try{Object.assign(S,JSON.parse(localStorage.getItem('camrotulo_auto')||'{}'))}catch(e){}
+const store=()=>{try{localStorage.setItem('camrotulo_auto',JSON.stringify(S))}catch(e){}};
+const G={lat:null,lon:null,acc:null,addr:[],map:null,lastGeo:null,lastMap:null};
+let started=false,last=null;
+const p2=n=>String(n).padStart(2,'0');
+const tstr=d=>`${p2(d.getHours())}:${p2(d.getMinutes())}`;
+const dstr=d=>`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()}`;
+const wday=d=>{const w=d.toLocaleDateString('es',{weekday:'long'});return w.charAt(0).toUpperCase()+w.slice(1)};
+const msg=t=>{const m=$('msg');m.textContent=t;m.style.display=t?'block':'none'};
+const F=(w,px)=>`${w} ${px}px "Roboto Condensed",system-ui,sans-serif`;
+
+/* ---------- Ubicación ---------- */
+function dist(a,b,c,d){const R=6371e3,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function startGeo(){if(!navigator.geolocation){$('gps').textContent='Sin GPS';return}
+  $('gps').textContent='Buscando GPS…';
+  navigator.geolocation.watchPosition(p=>{G.lat=p.coords.latitude;G.lon=p.coords.longitude;G.acc=p.coords.accuracy;
+      const g=$('gps');g.textContent=`GPS ±${Math.round(G.acc)} m`;g.className='gps ok';
+      if(!G.lastGeo||dist(G.lastGeo[0],G.lastGeo[1],G.lat,G.lon)>40){G.lastGeo=[G.lat,G.lon];geocode(G.lat,G.lon)}
+      if(!G.lastMap||dist(G.lastMap[0],G.lastMap[1],G.lat,G.lon)>25){G.lastMap=[G.lat,G.lon];loadMap(G.lat,G.lon)}
+      drawOv()},
+    ()=>{$('gps').textContent='Activa la ubicación';$('gps').className='gps'},
+    {enableHighAccuracy:true,maximumAge:5000,timeout:30000})}
+let geoBusy=false;
+async function geocode(la,lo){if(geoBusy)return;geoBusy=true;
+  try{const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&zoom=18&addressdetails=1&accept-language=es`);
+    const a=(await r.json()).address||{};
+    const street=[a.road||a.pedestrian||a.footway||a.path||a.neighbourhood||a.hamlet,a.house_number].filter(Boolean).join(' ');
+    const loc=[...new Set([a.suburb||a.city_district||a.neighbourhood||a.village,a.city||a.town||a.municipality||a.county].filter(Boolean))].join(', ');
+    const reg=[a.state,a.country].filter(Boolean).join(', ');
+    const out=[street,loc,reg].filter(Boolean);if(out.length)G.addr=out}catch(e){}
+  geoBusy=false;drawOv()}
+async function loadMap(la,lo){const z=17,n=2**z,T=256,fx=(lo+180)/360*n,r=la*Math.PI/180,fy=(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n;
+  const tx=Math.floor(fx),ty=Math.floor(fy),c=document.createElement('canvas');c.width=c.height=3*T;const x=c.getContext('2d');const jobs=[];
+  for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++)jobs.push(new Promise(res=>{const im=new Image();im.crossOrigin='anonymous';
+    im.onload=()=>{x.drawImage(im,(dx+1)*T,(dy+1)*T);res(1)};im.onerror=()=>res(0);
+    im.src=`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty+dy}/${tx+dx}`}));
+  if(!(await Promise.all(jobs)).some(Boolean))return;
+  const s=384,m=document.createElement('canvas');m.width=m.height=s;const mx=m.getContext('2d');
+  mx.drawImage(c,(fx-tx+1)*T-s/2,(fy-ty+1)*T-s/2,s,s,0,0,s,s);
+  try{mx.getImageData(0,0,1,1)}catch(e){return}
+  G.map=m;drawOv()}
+
+/* ---------- Rótulo ---------- */
+function rr(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
+function wrap(x,t,maxW){const out=[];let cur='';for(const w of t.split(/\s+/)){const s=cur?cur+' '+w:w;if(!cur||x.measureText(s).width<=maxW)cur=s;else{out.push(cur);cur=w}}if(cur)out.push(cur);return out}
+function info(){const a=[...G.addr];a.push(G.lat!=null?`${G.lat.toFixed(6)}, ${G.lon.toFixed(6)}`:'Buscando ubicación…');return a}
+function layout(x,k,side,d){const L={k,side,big:70*k,sm:25*k,is:28*k,ns:30*k,gap:14*k,col:34*k};L.lh=L.sm*1.32;L.ilh=L.is*1.25;
+  L.addr=info();L.t=tstr(d);L.d=dstr(d);L.w=wday(d);
+  x.font=F(700,L.big);L.tw=x.measureText(L.t).width;x.font=F(600,L.sm);L.dw=Math.max(x.measureText(L.d).width,x.measureText(L.w).width);
+  L.hw=Math.max(L.tw,L.dw);L.hh=L.big*.96+2*L.lh;x.font=F(600,L.is);L.aw=Math.max(...L.addr.map(t=>x.measureText(t).width));L.ah=L.addr.length*L.ilh;
+  if(side){L.rw=L.hw+L.col+L.aw;L.rh=Math.max(L.hh,L.ah)}else{L.rw=Math.max(L.hw,L.aw);L.rh=L.hh+L.gap+L.ah}
+  L.ms=G.map?Math.max(L.rh,190*k):0;L.tot=L.rw+(G.map?26*k:0)+L.ms;return L}
+function drawMap(x,mx,my,s,k){x.save();rr(x,mx,my,s,s,12*k);x.fillStyle='#000';x.fill();x.restore();
+  x.save();rr(x,mx,my,s,s,12*k);x.clip();x.drawImage(G.map,0,0,G.map.width,G.map.height,mx,my,s,s);
+  x.shadowColor='transparent';x.fillStyle='rgba(255,255,255,.8)';x.font=F(500,11*k);x.textAlign='right';x.fillText('Esri',mx+s-6*k,my+s-16*k);x.restore();
+  x.save();x.shadowColor='transparent';x.lineWidth=3*k;x.strokeStyle='#fff';rr(x,mx,my,s,s,12*k);x.stroke();
+  const px=mx+s/2,py=my+s/2,r=11*k;x.fillStyle='#e53935';x.beginPath();x.moveTo(px,py);x.arc(px,py-r*1.7,r,Math.PI*.78,Math.PI*2.22);x.closePath();x.fill();
+  x.fillStyle='#fff';x.beginPath();x.arc(px,py-r*1.7,r*.42,0,Math.PI*2);x.fill();x.restore()}
+function stamp(x,W,H,d){const m=Math.min(W,H)*0.045,k0=Math.min(W,H)/900;
+  const fit=side=>{let L=layout(x,k0,side,d);if(L.tot>W-2*m)L=layout(x,L.k*(W-2*m)/L.tot,side,d);return L};
+  let L=fit(true);if(L.k<k0*0.75)L=fit(false);
+  const k=L.k,full=W-2*m;x.font=F(700,L.ns);const nl=S.project?wrap(x,S.project,full):[],nlh=L.ns*1.22;
+  const RH=Math.max(L.rh,L.ms),bh=RH+(nl.length?L.gap+nl.length*nlh:0),bx=m,by=H-m-bh,ty=by+(RH-L.rh)/2;
+  x.save();const g=x.createLinearGradient(0,by-60*k,0,H);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(0,0,0,.5)');x.fillStyle=g;x.fillRect(0,by-60*k,W,H-by+60*k);
+  x.textBaseline='top';x.shadowColor='rgba(0,0,0,.8)';x.shadowBlur=9*k;x.shadowOffsetY=2*k;
+  if(G.map)drawMap(x,W-m-L.ms,by+(RH-L.ms)/2,L.ms,k);
+  const hy=L.side?ty+(L.rh-L.hh)/2:ty;
+  x.font=F(700,L.big);x.fillStyle='#ffd400';x.fillText(L.t,bx,hy-L.big*.06);
+  x.font=F(600,L.sm);x.fillStyle='#fff';x.fillText(L.d,bx,hy+L.big*.96);x.fillText(L.w,bx,hy+L.big*.96+L.lh);
+  if(L.side){x.fillStyle='#ffd400';x.fillRect(bx+L.hw+14*k,ty,6*k,L.rh);x.fillStyle='#fff'}
+  x.font=F(600,L.is);
+  if(L.side){const ax=bx+L.hw+L.col,ay=ty+(L.rh-L.ah)/2;L.addr.forEach((t,i)=>x.fillText(t,ax,ay+i*L.ilh))}
+  else L.addr.forEach((t,i)=>x.fillText(t,bx,ty+L.hh+L.gap+i*L.ilh));
+  x.font=F(700,L.ns);nl.forEach((t,i)=>x.fillText(t,bx,by+RH+L.gap+i*nlh));x.restore()}
+
+/* ---------- Cámara ---------- */
+function fit(){const st=$('stage'),fr=$('frame'),r=(video.videoWidth/video.videoHeight)||3/4;let w=st.clientWidth,h=w/r;
+  if(h>st.clientHeight){h=st.clientHeight;w=h*r}fr.style.width=w+'px';fr.style.height=h+'px';fr.style.aspectRatio='auto';
+  const dpr=Math.min(2,window.devicePixelRatio||1);ov.width=Math.round(w*dpr);ov.height=Math.round(h*dpr);drawOv()}
+function drawOv(){ox.clearRect(0,0,ov.width,ov.height);if(ov.width)stamp(ox,ov.width,ov.height,new Date())}
+async function startCam(){try{const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}}});
+    video.srcObject=st;video.onloadedmetadata=()=>{video.play();fit()};msg('')}
+  catch(e){msg('No se pudo abrir la cámara. Permite el acceso o usa «Galería».')}}
+async function finish(c,d){await document.fonts.ready.catch(()=>{});stamp(c.getContext('2d'),c.width,c.height,d);
+  c.toBlob(b=>{if(!b)return;const name=`${(S.project||'foto').replace(/[^\p{L}\p{N} _-]/gu,'').trim().replace(/\s+/g,'_').slice(0,40)||'foto'}_${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}_${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}.jpg`;
+    if(last)URL.revokeObjectURL(last.url);last={blob:b,name,url:URL.createObjectURL(b)};
+    $('thumb').style.backgroundImage=`url(${last.url})`;$('thumb').textContent=' ';openReview()},'image/jpeg',.92)}
+$('shoot').addEventListener('click',()=>{if(!video.videoWidth){$('file').click();return}
+  const c=document.createElement('canvas');c.width=video.videoWidth;c.height=video.videoHeight;c.getContext('2d').drawImage(video,0,0);
+  const f=$('flash');f.style.opacity=.8;setTimeout(()=>f.style.opacity=0,90);finish(c,new Date())});
+$('file').addEventListener('change',e=>{const fl=e.target.files[0];e.target.value='';if(!fl)return;const im=new Image();
+  im.onload=()=>{const s=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.round(im.naturalWidth*s);c.height=Math.round(im.naturalHeight*s);c.getContext('2d').drawImage(im,0,0,c.width,c.height);finish(c,new Date())};
+  im.src=URL.createObjectURL(fl)});
+
+/* ---------- Revisar y guardar ---------- */
+function openReview(){if(!last)return;$('rimg').src=last.url;const f=new File([last.blob],last.name,{type:'image/jpeg'});
+  $('rshare').hidden=!(navigator.canShare&&navigator.canShare({files:[f]}));$('review').classList.add('on')}
+$('thumb').addEventListener('click',openReview);
+$('rclose').addEventListener('click',()=>$('review').classList.remove('on'));
+$('rsave').addEventListener('click',()=>{const a=document.createElement('a');a.href=last.url;a.download=last.name;document.body.appendChild(a);a.click();a.remove();$('rsave').textContent='Guardada ✓';setTimeout(()=>$('rsave').textContent='Guardar',1800)});
+$('rshare').addEventListener('click',()=>{navigator.share({files:[new File([last.blob],last.name,{type:'image/jpeg'})]}).catch(()=>{})});
+
+/* ---------- Proyecto ---------- */
+function openStart(){$('pname').value=S.project||'';const box=$('recent');box.textContent='';
+  (S.recent||[]).forEach(p=>{const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=p;b.addEventListener('click',()=>{$('pname').value=p});box.appendChild(b)});
+  $('start').classList.add('on');setTimeout(()=>$('pname').focus(),50)}
+$('startForm').addEventListener('submit',e=>{e.preventDefault();const p=$('pname').value.trim();if(!p){$('pname').focus();return}
+  S.project=p;S.recent=[p,...(S.recent||[]).filter(r=>r!==p)].slice(0,6);store();$('proj').textContent=p;$('start').classList.remove('on');
+  if(!started){started=true;startCam();startGeo()}drawOv()});
+$('proj').addEventListener('click',openStart);
+window.addEventListener('resize',fit);
+setInterval(drawOv,1000);
+if(document.fonts)document.fonts.load(F(700,40)).then(drawOv).catch(()=>{});
+$('proj').textContent=S.project||'Proyecto';fit();openStart();
+}
+</script>
+</body>
+</html>
